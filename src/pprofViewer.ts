@@ -462,13 +462,14 @@ function viewerHtml(
   const model = JSON.stringify({
     proxyUrl,
     profileKey: session.source,
-    activeView,
+    activeView: !graphvizAvailable && activeView === 'graph' ? 'flame' : activeView,
     graphNodeCount,
     graphNodeFraction,
     graphEdgeFraction,
     graphCallTree,
     graphPath,
     selectedFunction,
+    hotspots: session.hotspots.map(({ name, flat, cumulative }) => ({ name, flat, cumulative })),
     sampleType: session.sampleType,
     sampleTypes: sampleTypes.map((sample) => ({
       name: sample.name,
@@ -486,12 +487,12 @@ function viewerHtml(
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <style nonce="${nonce}">
     *{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--vscode-scrollbarSlider-background) transparent}html,body{height:100%;margin:0;background:var(--vscode-panel-background,var(--vscode-editor-background));color:var(--vscode-foreground);font-family:var(--vscode-font-family);font-size:var(--vscode-font-size)}::-webkit-scrollbar{width:7px;height:7px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-thumb{background:var(--vscode-scrollbarSlider-background);border-radius:7px}::-webkit-scrollbar-corner{background:transparent}
-    body{display:flex;flex-direction:column;overflow:hidden}.toolbar{height:40px;display:flex;align-items:center;gap:6px;padding:4px 10px;border-bottom:1px solid var(--vscode-panel-border);background:var(--vscode-editorGroupHeader-tabsBackground)}
+    body{display:flex;flex-direction:column;overflow:hidden}.toolbar{min-height:40px;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:4px 10px;border-bottom:1px solid var(--vscode-panel-border);background:var(--vscode-editorGroupHeader-tabsBackground)}
     .tabs{display:flex;gap:2px}.tab,.tool{border:0;border-radius:4px;padding:5px 9px;color:var(--vscode-foreground);background:transparent;cursor:pointer}.tab:hover,.tool:hover{background:var(--vscode-toolbar-hoverBackground)}.tab.active{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground)}.tool.primary{color:var(--vscode-button-foreground);background:var(--vscode-button-background)}
     .spacer{flex:1}.metric{display:flex;align-items:center;gap:6px;color:var(--vscode-descriptionForeground)}select{color:var(--vscode-dropdown-foreground);background:var(--vscode-dropdown-background);border:1px solid var(--vscode-dropdown-border);padding:4px 7px}
     .search-wrap{position:relative;display:flex;align-items:center;gap:3px}.search{width:180px;min-width:90px;color:var(--vscode-input-foreground);background:var(--vscode-input-background);border:1px solid var(--vscode-input-border);padding:4px 7px}.search-nav{display:flex;align-items:center;gap:2px}.search-nav[hidden]{display:none}.search-nav button{border:0;border-radius:3px;padding:4px 6px;color:var(--vscode-foreground);background:transparent;cursor:pointer}.search-nav button:hover{background:var(--vscode-toolbar-hoverBackground)}.search-count{min-width:42px;text-align:center;color:var(--vscode-descriptionForeground);font-variant-numeric:tabular-nums}.search-results{position:absolute;z-index:30;top:31px;left:0;width:min(440px,70vw);max-height:280px;overflow:auto;border:1px solid var(--vscode-widget-border,var(--vscode-panel-border));border-radius:5px;background:var(--vscode-editorWidget-background);box-shadow:0 8px 24px rgba(0,0,0,.35)}.search-results[hidden]{display:none}.search-result{display:block;width:100%;padding:6px 9px;overflow:hidden;text-align:left;text-overflow:ellipsis;white-space:nowrap;border:0;color:var(--vscode-foreground);background:transparent;cursor:pointer}.search-result:hover,.search-result.active{color:var(--vscode-list-activeSelectionForeground);background:var(--vscode-list-activeSelectionBackground)}
-    .selection{max-width:30%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--vscode-descriptionForeground)}
-    .tree-tools{display:flex;align-items:center;gap:8px;color:var(--vscode-descriptionForeground)}.tree-tools[hidden]{display:none}.tree-tools label{display:flex;align-items:center;gap:5px;white-space:nowrap}
+    .function-summary{padding:5px 10px;border-bottom:1px solid var(--vscode-panel-border)}.function-summary[hidden]{display:none}.selection{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--vscode-descriptionForeground)}
+    .tree-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px;color:var(--vscode-descriptionForeground)}.tree-tools[hidden]{display:none}.tree-tools label{display:flex;align-items:center;gap:5px;white-space:nowrap}
     .warning{padding:5px 10px;background:var(--vscode-inputValidation-warningBackground);color:var(--vscode-inputValidation-warningForeground)}
     main{position:relative;flex:1;min-height:0}.view{position:absolute;inset:0}iframe{width:100%;height:100%;border:0;background:var(--vscode-editor-background)}
     .graph-tools{position:absolute;z-index:3;left:10px;top:10px;display:flex;flex-direction:column;gap:4px}.graph-tools[hidden]{display:none!important}.graph-tools button{width:30px;height:30px;border:1px solid var(--vscode-button-border,transparent);border-radius:4px;color:var(--vscode-foreground);background:var(--vscode-editorWidget-background);box-shadow:0 2px 7px rgba(0,0,0,.25);cursor:pointer}.graph-tools button:hover{background:var(--vscode-toolbar-hoverBackground)}
@@ -505,22 +506,16 @@ function viewerHtml(
 <body>
   <div class="toolbar">
     <div class="tabs">
-      <button class="tab" data-view="top">Top</button>
-      <button class="tab" data-view="graph">Graph</button>
-      <button class="tab" data-view="flame">Flame Graph</button>
-      <button class="tab" data-view="tree">Tree</button>
+      <button class="tab" data-view="top">热点</button>
+      <button class="tab" data-view="graph">调用图</button>
+      <button class="tab" data-view="flame">火焰图</button>
+      <button class="tab" data-view="tree">调用树</button>
     </div>
-    <select id="more" title="更多官方 pprof 视图">
-      <option value="">更多视图…</option>
-      <option value="peek">Peek</option>
-      <option value="source">Source</option>
-    </select>
-    <button class="tool" id="locate" title="在 Profile 中定位编辑器当前函数">⌖ 定位当前函数</button>
-    <button class="tool" id="open" title="打开所选函数源码" disabled>↗ 打开源码</button>
-    <span class="selection" id="selection"></span>
+    <button class="tool" id="locate" title="定位当前函数" aria-label="定位当前函数">⌖</button>
+    <button class="tool" id="open" title="打开所选函数源码" aria-label="打开所选函数源码" disabled>↗</button>
     <span class="spacer"></span>
     <div class="search-wrap">
-      <input class="search" id="search" placeholder="搜索函数（正则）">
+      <input class="search" id="search" placeholder="搜索函数" title="支持正则表达式">
       <div class="search-nav" id="searchNav" hidden>
         <button id="searchPrevious" title="上一个匹配">↑</button>
         <span class="search-count" id="searchCount">0 / 0</span>
@@ -528,27 +523,36 @@ function viewerHtml(
       </div>
       <div class="search-results" id="searchResults" hidden></div>
     </div>
-    <div class="tree-tools" id="treeTools" hidden>
-      <label>占比：<select id="treePercentMode"><option value="total">总量</option><option value="parent">父节点</option></select></label>
-      <label><input id="treeSingleClick" type="checkbox">单击打开源码</label>
-    </div>
-    <div class="tree-tools" id="flameSettings" hidden>
-      <label><input id="flameSingleClick" type="checkbox">单击打开源码</label>
-    </div>
+    <label class="metric">显示：<select id="sample"></select></label>
     <div class="config-wrap">
-      <button class="tool" id="configure" title="配置调用图">⚙ Graph 配置</button>
+      <select id="more" title="更多视图与设置">
+        <option value="">更多…</option>
+        <option value="peek">调用详情</option>
+        <option value="source">源码行数据</option>
+        <option value="settings">显示设置…</option>
+      </select>
       <div class="config-panel" id="configPanel" hidden>
-        <div class="config-title">调用图显示</div>
-        <label class="config-row"><span>节点数</span><input id="configNodeCount" type="number" min="0" max="5000"></label>
-        <label class="config-row"><span>节点阈值</span><input id="configNodeFraction" type="number" min="0" max="1" step="0.001"></label>
-        <label class="config-row"><span>边阈值</span><input id="configEdgeFraction" type="number" min="0" max="1" step="0.001"></label>
-        <label class="config-check"><input id="configCallTree" type="checkbox"><span>按调用路径拆分同名函数</span></label>
-        <div class="config-actions"><button class="tool" id="configReset">恢复默认</button><button class="tool primary" id="configApply">应用</button></div>
+        <div id="graphSettings">
+          <div class="config-title">调用图显示</div>
+          <label class="config-row"><span>节点数</span><input id="configNodeCount" type="number" min="0" max="5000"></label>
+          <label class="config-row"><span>节点阈值</span><input id="configNodeFraction" type="number" min="0" max="1" step="0.001"></label>
+          <label class="config-row"><span>边阈值</span><input id="configEdgeFraction" type="number" min="0" max="1" step="0.001"></label>
+          <label class="config-check"><input id="configCallTree" type="checkbox"><span>按调用路径拆分同名函数</span></label>
+          <div class="config-actions"><button class="tool" id="configReset">恢复默认</button><button class="tool primary" id="configApply">应用</button></div>
+        </div>
+        <div class="tree-tools" id="treeTools" hidden>
+          <label>占比：<select id="treePercentMode"><option value="total">总量</option><option value="parent">父节点</option></select></label>
+          <label><input id="treeSingleClick" type="checkbox">单击打开源码</label>
+        </div>
+        <div class="tree-tools" id="flameSettings" hidden>
+          <label><input id="flameSingleClick" type="checkbox">单击打开源码</label>
+        </div>
       </div>
     </div>
-    <label class="metric">显示：<select id="sample"></select></label>
   </div>
-  ${graphvizAvailable ? '' : '<div class="warning">未找到 Graphviz dot。安装 Graphviz 后才能查看 Graph；Top、火焰图和 Tree 不受影响。</div>'}
+  <div class="function-summary" id="functionSummary" hidden><span class="selection" id="selection"></span></div>
+  ${session.sampleType === 'cpu' && session.total === 0 ? '<div class="warning">没有 CPU 样本，请在录制期间触发业务操作。</div>' : ''}
+  ${graphvizAvailable ? '' : '<div class="warning" id="graphWarning" hidden>查看调用图需要安装 Graphviz；也可以使用火焰图或调用树。</div>'}
   <main>
     <div class="graph-tools" id="graphTools">
       <button data-action="zoom-in" title="放大">＋</button>
@@ -579,7 +583,6 @@ function viewerHtml(
     const searchNav = document.getElementById('searchNav');
     const searchCount = document.getElementById('searchCount');
     const searchResults = document.getElementById('searchResults');
-    const configure = document.getElementById('configure');
     const configPanel = document.getElementById('configPanel');
     const configNodeCount = document.getElementById('configNodeCount');
     const configNodeFraction = document.getElementById('configNodeFraction');
@@ -698,7 +701,12 @@ function viewerHtml(
     };
     const choose = name => {
       if(selectedFunction!==(name||''))graphLocateExpanded=false;
-      selectedFunction=name||'';selection.textContent=selectedFunction;open.disabled=!selectedFunction;
+      selectedFunction=name||'';
+      const metric=model.hotspots.find(item=>item.name===selectedFunction);
+      selection.textContent=selectedFunction+(metric?' · 自身 '+format(metric.flat)+' · 包含调用 '+format(metric.cumulative):'');
+      selection.title=selection.textContent;
+      document.getElementById('functionSummary').hidden=!selectedFunction;
+      open.disabled=!selectedFunction;
       document.querySelectorAll('.tree-row').forEach(row=>row.classList.toggle('selected',row.dataset.name===selectedFunction));
     };
     const setView = view => {
@@ -708,7 +716,11 @@ function viewerHtml(
       tree.hidden=view!=='tree';frame.hidden=view==='tree';
       document.getElementById('graphTools').hidden=view!=='graph';
       document.getElementById('flameTools').hidden=view!=='flame';
-      configure.hidden=view!=='graph';
+      document.getElementById('graphSettings').hidden=view!=='graph';
+      document.querySelector('option[value="settings"]').disabled=!['graph','tree','flame'].includes(view);
+      const graphWarning=document.getElementById('graphWarning');
+      if(graphWarning)graphWarning.hidden=view!=='graph';
+      configPanel.hidden=true;
       treeTools.hidden=view!=='tree';
       flameSettings.hidden=view!=='flame';
       graphSearchResults=[];graphSearchIndex=-1;flameSearchIndex=-1;flameSearchTotal=0;
@@ -770,7 +782,13 @@ function viewerHtml(
     const escapeText = value => value.replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
     for(const item of model.sampleTypes){const option=document.createElement('option');option.value=item.name;option.textContent=item.label;option.selected=item.name===model.sampleType;sample.appendChild(option)}
     sample.addEventListener('change',()=>vscode.postMessage({command:'change-sample',sampleType:sample.value}));
-    more.addEventListener('change',()=>{if(more.value)setView(more.value)});
+    more.addEventListener('click',event=>event.stopPropagation());
+    more.addEventListener('change',()=>{
+      if(more.value==='settings'){
+        configPanel.hidden=!configPanel.hidden;syncGraphConfig();
+        more.value=currentView==='peek'||currentView==='source'?currentView:'';
+      }else if(more.value)setView(more.value)
+    });
     search.addEventListener('input',()=>{
       graphSearchResults=[];graphSearchIndex=-1;flameSearchIndex=-1;flameSearchTotal=0;
       saveState();updateSearchControls();searchProfile(search.value)
@@ -843,7 +861,6 @@ function viewerHtml(
       configEdgeFraction.value=String(graphEdgeFraction);
       configCallTree.checked=graphCallTree;
     };
-    configure.addEventListener('click',event=>{event.stopPropagation();configPanel.hidden=!configPanel.hidden;syncGraphConfig()});
     configPanel.addEventListener('click',event=>event.stopPropagation());
     document.addEventListener('click',()=>configPanel.hidden=true);
     document.getElementById('configReset').addEventListener('click',()=>{graphNodeCount=80;graphNodeFraction=.005;graphEdgeFraction=.001;graphCallTree=false;syncGraphConfig()});

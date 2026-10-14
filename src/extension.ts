@@ -52,6 +52,7 @@ import { buildProfileUrl } from './profileUrl';
 import { discoverMainPackages, MainPackage, ProfilerRunner, resolveMainPackage } from './runner';
 import { inspectStructLayout } from './structLayout';
 import { showStructLayoutPanel } from './structLayoutView';
+import { profileGoTest } from './testProfile';
 import {
   collectScenarioMetrics,
   MetricsAdapter,
@@ -125,7 +126,12 @@ class HotspotCodeLensProvider implements vscode.CodeLensProvider {
 
   async provideCodeLenses(document: vscode.TextDocument): Promise<vscode.CodeLens[]> {
     const functions = await goFunctionsInDocument(document);
-    return functions.flatMap((fn) => {
+    const testLenses = functions.filter((fn) => isGoTestFunction(document, fn)).map((fn) =>
+      new vscode.CodeLens(document.lineAt(fn.startLine - 1).range, {
+        command: 'gotune.profileTest', title: '性能分析', arguments: [fn]
+      })
+    );
+    return [...testLenses, ...functions.flatMap((fn) => {
       const report = collectFunctionEvidence(
         fn,
         currentFunctionEvidenceSessions(),
@@ -144,7 +150,7 @@ class HotspotCodeLensProvider implements vscode.CodeLensProvider {
         title: functionEvidenceSummary(report),
         arguments: [fn]
       })];
-    });
+    })];
   }
 }
 
@@ -286,6 +292,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   let liveMetricsTimer: NodeJS.Timeout | undefined;
   let liveMetricsPolling = false;
   let cpuRecordingStartedAt: number | undefined;
+  let testProfiling = false;
+  let testAbortController: AbortController | undefined;
   const goroutineTracker = new GoroutineTracker();
   const codeLensProvider = new HotspotCodeLensProvider();
   const heatHintProvider = new ProfileHeatInlayHintProvider();
@@ -329,6 +337,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     runner,
     traceViewer,
     pprofViewer,
+    { dispose: () => testAbortController?.abort() },
     { dispose: closeRuntimeOverview },
     heatDecoration,
     heatLabelDecoration,
@@ -379,10 +388,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
     }),
     vscode.window.registerTreeDataProvider('gotune.running', runningProvider),
-    vscode.window.registerTreeDataProvider('gotune.investigation', investigationProvider),
-    vscode.window.registerTreeDataProvider('gotune.scenarios', scenarioProvider),
     vscode.window.registerTreeDataProvider('gotune.sessions', sessionProvider),
-    vscode.window.registerTreeDataProvider('gotune.findings', findingsProvider),
     vscode.window.registerWebviewViewProvider(
       'gotune.profileView',
       pprofViewer,
@@ -408,6 +414,88 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         void vscode.window.showErrorMessage(`GoTune: ${errorMessage(error)}`);
       }
     }),
+    vscode.commands.registerCommand('gotune.profileTest', async (requested?: GoFunctionReference) => {
+      if (!vscode.workspace.isTrusted || testProfiling) return;
+      const editor = vscode.window.activeTextEditor;
+      const uri = isGoFunctionReference(requested) ? vscode.Uri.file(requested.file) : editor?.document.uri;
+      if (!uri || uri.scheme !== 'file' || !uri.fsPath.endsWith('_test.go')) return;
+      const document = await vscode.workspace.openTextDocument(uri);
+      if (document.isDirty && !await document.save()) return;
+      const tests = (await goFunctionsInDocument(document)).filter((fn) => isGoTestFunction(document, fn));
+      if (tests.length === 0) {
+        vscode.window.setStatusBarMessage('GoTune：当前文件没有可运行的测试', 3000);
+        return;
+      }
+      const current = isGoFunctionReference(requested)
+        ? tests.find((fn) => fn.name === requested.name)
+        : tests.find((fn) => editor && editor.document.uri.toString() === uri.toString()
+          && editor.selection.active.line + 1 >= fn.startLine && editor.selection.active.line + 1 <= fn.endLine);
+      const selected = current ?? (tests.length === 1 ? tests[0] : (await vscode.window.showQuickPick(
+        tests.map((fn) => ({ label: fn.name, fn })), { placeHolder: '选择要分析的测试' }
+      ))?.fn);
+      if (!selected || testProfiling) return;
+      testProfiling = true;
+      const controller = new AbortController();
+      testAbortController = controller;
+      try {
+        const execution = resolveGoExecutionConfiguration();
+        const tags = vscode.workspace.getConfiguration('go', uri).get<string>('buildTags', '').trim();
+        const buildFlags = tags && !execution.buildFlags.some((flag) => flag === '-tags' || flag.startsWith('-tags='))
+          ? [...execution.buildFlags, `-tags=${tags}`] : execution.buildFlags;
+        const result = await vscode.window.withProgress(
+          { location: vscode.ProgressLocation.Notification, title: `GoTune：运行 ${selected.name}`, cancellable: true },
+          async (_progress, token) => {
+            const cancellation = token.onCancellationRequested(() => controller.abort());
+            try {
+              if (token.isCancellationRequested) controller.abort();
+              return await profileGoTest({
+                goExecutable: execution.goExecutable, directory: path.dirname(uri.fsPath),
+                testName: selected.name, environment: execution.environment, buildFlags,
+                signal: controller.signal
+              });
+            } finally {
+              cancellation.dispose();
+            }
+          }
+        );
+        targetOutput.appendLine(`[GoTune] ${selected.name}`);
+        targetOutput.append(result.output);
+        if (result.cancelled || controller.signal.aborted) {
+          vscode.window.setStatusBarMessage('GoTune：已停止测试采样', 3000);
+          return;
+        }
+        const target = `test:${path.dirname(uri.fsPath)}:${selected.name}`;
+        const investigation = ensureInvestigation('code', target);
+        const captures: ProfileSession[] = [];
+        for (const [bytes, sampleType] of [[result.cpuProfile, 'cpu'], [result.memoryProfile, 'alloc_space']] as const) {
+          if (!bytes) continue;
+          try {
+            const session = parseProfile(bytes, `${selected.name} ${sampleType === 'cpu' ? 'CPU' : '分配'}`, target, sampleType);
+            session.target = target;
+            await registerRawProfile(session.id, bytes);
+            captures.push(session);
+            addSession(session, false, investigation.id);
+          } catch (error) {
+            targetOutput.appendLine(`[GoTune] Could not read ${sampleType} profile: ${errorMessage(error)}`);
+          }
+        }
+        const primary = captures.find((session) => session.total > 0) ?? captures[0];
+        if (primary) {
+          setActive(primary);
+          await showSessionProfile(primary);
+        }
+        if (result.error || !primary) {
+          targetOutput.show(true);
+          void vscode.window.showErrorMessage(`GoTune：${result.error ?? '测试未生成 Profile'}，请查看目标输出。`);
+        }
+      } catch (error) {
+        targetOutput.show(true);
+        void vscode.window.showErrorMessage(`GoTune：${errorMessage(error)}`);
+      } finally {
+        testProfiling = false;
+        testAbortController = undefined;
+      }
+    }),
     vscode.commands.registerCommand(
       'gotune.runWithProfiler',
       async (request?: {
@@ -431,7 +519,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         );
         if (!target) return;
         attemptedTarget = target;
-        const snapshot = await vscode.window.withProgress(
+        await vscode.window.withProgress(
           {
             location: vscode.ProgressLocation.Notification,
             title: `GoTune: starting ${target.importPath}`,
@@ -448,16 +536,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           })
         );
         if (!request?.skipReadyPrompt) {
-          const action = await vscode.window.showInformationMessage(
-            `GoTune: ${snapshot.target?.importPath} is ready on a protected localhost port.`,
-            'Capture CPU',
-            'Show Output'
-          );
-          if (action === 'Capture CPU') {
-            void vscode.commands.executeCommand('gotune.captureCpu');
-          } else if (action === 'Show Output') {
-            targetOutput.show();
-          }
+          void vscode.commands.executeCommand('gotune.running.focus');
         }
       } catch (error) {
         await runner.stop();
@@ -579,6 +658,30 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await runner.stop();
     }),
     vscode.commands.registerCommand('gotune.showTargetOutput', () => targetOutput.show()),
+    vscode.commands.registerCommand('gotune.moreActions', async () => {
+      const choices = runner.snapshot.status === 'running'
+        ? [
+          { label: '累计分配', command: 'gotune.captureAllocations' },
+          { label: 'Go 堆内存（不强制 GC）', command: 'gotune.captureHeapNoGc' },
+          { label: '阻塞', command: 'gotune.captureBlock' },
+          { label: '锁竞争', command: 'gotune.captureMutex' },
+          { label: '执行时间线', command: 'gotune.captureTrace' },
+          {
+            label: vscode.workspace.getConfiguration('gotune').get<boolean>('enableContentionProfiles', false)
+              ? '关闭竞争采样' : '开启竞争采样',
+            description: '重启目标后生效',
+            command: 'gotune.toggleContentionProfiles'
+          },
+          { label: '查看目标输出', command: 'gotune.showTargetOutput' }
+        ]
+        : [
+          { label: '使用 launch.json 启动', command: 'gotune.runLaunchWithProfiler' },
+          { label: '连接 pprof 服务', command: 'gotune.fetchProfile' },
+          { label: '导入 pprof 文件', command: 'gotune.importProfile' }
+        ];
+      const selected = await vscode.window.showQuickPick(choices, { placeHolder: '更多操作' });
+      if (selected) await vscode.commands.executeCommand(selected.command);
+    }),
     vscode.commands.registerCommand('gotune.toggleContentionProfiles', async () => {
       const configuration = vscode.workspace.getConfiguration('gotune');
       const current = configuration.get<boolean>('enableContentionProfiles', false);
@@ -605,16 +708,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           cpuRecordingStartedAt = Date.now();
           liveMetricsView.setCpuRecording(cpuRecordingStartedAt);
           runningProvider.refresh();
-          void vscode.window.showInformationMessage(
-            'GoTune：CPU 录制已开始。执行需要分析的操作，完成后再次点击“停止 CPU 录制”。'
-          );
           return;
         }
         const startedAt = cpuRecordingStartedAt;
         const bytes = await vscode.window.withProgress(
           {
-            location: vscode.ProgressLocation.Notification,
-            title: 'GoTune：正在停止 CPU 录制并生成 Profile',
+            location: vscode.ProgressLocation.Window,
+            title: 'GoTune：正在生成 CPU Profile',
             cancellable: false
           },
           () => fetchBuffer(buildProfileUrl(baseUrl, '../gotune/cpu/stop'))
@@ -636,11 +736,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         session.scenarioId = currentInvestigation()?.scenarioId;
         await registerRawProfile(session.id, bytes);
         addSession(session, true);
-        if (session.total === 0) {
-          void vscode.window.showWarningMessage(
-            'GoTune：本次没有采集到 CPU 样本，请在录制期间触发实际业务操作。'
-          );
-        }
       } catch (error) {
         cpuRecordingStartedAt = undefined;
         liveMetricsView.setCpuRecording(undefined);
@@ -828,9 +923,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
     }),
     vscode.commands.registerCommand('gotune.captureAllocations', async () => {
-      void vscode.window.showInformationMessage(
-        'GoTune：正在采集程序启动以来的累计分配空间和对象数量。'
-      );
       await captureManagedProfiles(
         'allocs',
         '累计分配',
@@ -1023,6 +1115,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         configuredSourcePathMappings(),
         activeInvestigationFindings()
       );
+      const item = report.items.find((candidate) =>
+        candidate.sessionId === activeSession?.id && pprofViewer.hasProfile(candidate.sessionId)
+      )
+        ?? report.items.find((candidate) => pprofViewer.hasProfile(candidate.sessionId));
+      const session = item && sessions.find((candidate) => candidate.id === item.sessionId);
+      if (item && session && pprofViewer.hasProfile(session.id)) {
+        setActive(session);
+        await showSessionProfile(session, item.hotspot);
+        return;
+      }
       showFunctionEvidencePanel(report, (action) => {
         if (action.command === 'open-source') {
           void openSource(fn.file, fn.startLine, heatDecoration, heatLabelDecoration);
@@ -1188,23 +1290,43 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         if (document.isDirty && !await document.save()) {
           throw new Error('Save the Go source before inspecting its struct layout');
         }
+        const source = document.getText(), version = document.version;
         const execution = resolveGoExecutionConfiguration();
+        let tags = vscode.workspace.getConfiguration('go', document.uri).get<string>('buildTags', '').trim();
+        execution.buildFlags.forEach((flag, index) => {
+          if (flag === '-tags') tags = execution.buildFlags[index + 1] ?? tags;
+          else if (flag.startsWith('-tags=')) tags = flag.slice(6);
+        });
+        const environment = { ...execution.environment };
+        if (tags) {
+          environment.GOFLAGS = `${environment.GOFLAGS ?? process.env.GOFLAGS ?? ''} -tags=${tags.split(/[ ,]+/).join(',')}`.trim();
+        }
+        const recheck = async () => {
+          const checkSaved = () => {
+            if (vscode.workspace.textDocuments.some((candidate) => candidate.uri.scheme === 'file'
+              && path.dirname(candidate.uri.fsPath) === path.dirname(struct.file) && candidate.isDirty)) {
+              throw new Error('请先保存同包源码，再检查布局。');
+            }
+          };
+          checkSaved();
+          const result = await inspectStructLayout({
+            goExecutable: execution.goExecutable,
+            helperPath: context.asAbsolutePath('helper/cmd/gotune-helper/main.go'),
+            file: struct.file, name: struct.name, environment
+          });
+          checkSaved();
+          return result;
+        };
         try {
           const result = await vscode.window.withProgress(
             {
               location: vscode.ProgressLocation.Notification,
-              title: `GoTune: inspecting ${struct.name} layout`,
+              title: `GoTune：检查 ${struct.name} 布局`,
               cancellable: false
             },
-            () => inspectStructLayout({
-              goExecutable: execution.goExecutable,
-              helperPath: context.asAbsolutePath('helper/cmd/gotune-helper/main.go'),
-              file: struct.file,
-              name: struct.name,
-              environment: execution.environment
-            })
+            recheck
           );
-          showStructLayoutPanel(result);
+          showStructLayoutPanel(result, { document, version, source, recheck });
         } catch (error) {
           targetOutput.appendLine(`[GoTune] Struct layout failed: ${errorMessage(error)}`);
           void vscode.window.showErrorMessage(`GoTune: ${errorMessage(error)}`);
@@ -1942,7 +2064,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     investigationProvider.refresh();
     findingsProvider.refresh();
     codeLensProvider.refresh();
-    void vscode.commands.executeCommand('gotune.findings.focus');
   }
 
   async function runMemoryGrowthInvestigation(
@@ -2573,9 +2694,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     investigationProvider.refresh();
     findingsProvider.refresh();
     showScenarioResultPanel(scenario.name, runRecord, baselineRun);
-    void vscode.commands.executeCommand('gotune.findings.focus');
     void vscode.window.showInformationMessage(
-      `GoTune: Scenario "${scenario.name}" finished. Review Findings and source evidence.`
+      `GoTune: Scenario "${scenario.name}" finished. Review profiles and source evidence.`
     );
   }
 
@@ -2734,7 +2854,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     persist();
     scenarioProvider.refresh();
     showBenchmarkPanel(scenario.name, current, baseline);
-    void vscode.commands.executeCommand('gotune.findings.focus');
   }
 
   function annotateBenchmarkSession(
@@ -3440,6 +3559,13 @@ async function goFunctionsInDocument(
     startLine: symbol.range.start.line + 1,
     endLine: symbol.range.end.line + 1
   }));
+}
+
+function isGoTestFunction(document: vscode.TextDocument, fn: GoFunctionReference): boolean {
+  if (!document.uri.fsPath.endsWith('_test.go') || !/^Test(?:$|[^\p{Ll}])/u.test(fn.name)) return false;
+  const declaration = document.getText(new vscode.Range(fn.startLine - 1, 0, fn.endLine - 1, document.lineAt(fn.endLine - 1).text.length));
+  const match = /^\s*func\s+(Test[^\s(]*)\s*\(/.exec(declaration);
+  return match?.[1] === fn.name;
 }
 
 interface GoStructReference {

@@ -71,15 +71,15 @@ function liveMetricsHtml(
   </style>
 </head>
 <body>
-  <div class="empty" id="empty">使用 GoTune 启动目标后，这里显示最近 5 分钟的 CPU 与 Heap 趋势。</div>
+  <div class="empty" id="empty">启动目标后显示 CPU 与 Go 堆内存趋势。</div>
   <div class="charts" id="charts" hidden>
     <section class="chart">
       <div class="head"><span class="name">CPU</span><span class="value" id="cpuValue">—</span></div>
-      <div class="plot-row"><div class="y-axis" id="cpuYAxis"></div><svg viewBox="0 0 300 90" preserveAspectRatio="none"><path class="grid" d="M0 30H300M0 60H300M75 0V90M150 0V90M225 0V90"></path><polygon id="cpuArea" class="cpu-area"></polygon><polyline id="cpuLine" class="cpu-line"></polyline></svg></div>
+      <div class="plot-row"><div class="y-axis" id="cpuYAxis"></div><svg viewBox="0 0 300 90" preserveAspectRatio="none"><path class="grid" d="M0 30H300M0 60H300M75 0V90M150 0V90M225 0V90"></path><path id="cpuArea" class="cpu-area"></path><path id="cpuLine" class="cpu-line"></path></svg></div>
       <div class="axis" id="cpuAxis"></div><div class="recording" id="recording"></div>
     </section>
     <section class="chart">
-      <div class="head"><span class="name">Heap</span><span class="value" id="heapValue">—</span></div>
+      <div class="head"><span class="name">Go 堆内存</span><span class="value" id="heapValue">—</span></div>
       <div class="plot-row"><div class="y-axis" id="heapYAxis"></div><svg viewBox="0 0 300 90" preserveAspectRatio="none"><path class="grid" d="M0 30H300M0 60H300M75 0V90M150 0V90M225 0V90"></path><polygon id="heapArea" class="heap-area"></polygon><polyline id="heapLine" class="heap-line"></polyline></svg></div>
       <div class="axis" id="heapAxis"></div>
     </section>
@@ -94,7 +94,30 @@ function liveMetricsHtml(
     const elapsed=value=>{const seconds=Math.max(0,Math.floor(value/1000));return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(item=>String(item).padStart(2,'0')).join(':')};
     const renderAxis=id=>{const axis=byId(id);axis.textContent='';if(!samples.length)return;const count=Math.min(3,samples.length);for(let index=0;index<count;index++){const sampleIndex=count===1?0:Math.round(index*(samples.length-1)/(count-1));const label=document.createElement('span');label.textContent=new Date(samples[sampleIndex].timestamp).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});axis.appendChild(label)}};
     const renderY=(id,max,format)=>{const axis=byId(id);axis.textContent='';[max,max/2,0].forEach(value=>{const label=document.createElement('span');label.textContent=format(value);axis.appendChild(label)})};
-    const render=()=>{const cpu=samples.map(item=>item.cpuPercent??0),heap=samples.map(item=>item.heapAlloc),cpuMax=Math.max(100,niceMax(Math.max(...cpu,0))),heapMax=niceMax(Math.max(...heap,0)),cpuPoints=points(cpu,cpuMax),heapPoints=points(heap,heapMax);byId('cpuLine').setAttribute('points',cpuPoints);byId('cpuArea').setAttribute('points',cpu.length?'0,90 '+cpuPoints+' 300,90':'');byId('heapLine').setAttribute('points',heapPoints);byId('heapArea').setAttribute('points',heap.length?'0,90 '+heapPoints+' 300,90':'');byId('cpuValue').textContent=cpu.length?cpu.at(-1).toFixed(1)+'%':'—';byId('heapValue').textContent=heap.length?bytes(heap.at(-1)):'—';byId('recording').textContent=recordingStartedAt?'● CPU 录制中 '+elapsed(Date.now()-recordingStartedAt):'';renderY('cpuYAxis',cpuMax,value=>Math.round(value)+'%');renderY('heapYAxis',heapMax,bytes);renderAxis('cpuAxis');renderAxis('heapAxis');byId('empty').hidden=model.targetActive;byId('charts').hidden=!model.targetActive};
+    const render=()=>{
+      const cpu=samples.map(item=>item.cpuPercent),heap=samples.map(item=>item.heapAlloc);
+      const cpuMax=Math.max(100,niceMax(Math.max(...cpu.filter(Number.isFinite),0))),heapMax=niceMax(Math.max(...heap,0));
+      let cpuLine='',cpuArea='',segmentStart,lastX;
+      cpu.forEach((value,index)=>{
+        if(!Number.isFinite(value)){
+          if(segmentStart!==undefined)cpuArea+=' L'+lastX+',90 Z';
+          segmentStart=undefined;return;
+        }
+        const x=(cpu.length===1?0:index/(cpu.length-1)*300).toFixed(1),y=(86-Math.max(0,value)/cpuMax*80).toFixed(1);
+        cpuLine+=(segmentStart===undefined?' M':' L')+x+','+y;
+        cpuArea+=segmentStart===undefined?' M'+x+',90 L'+x+','+y:' L'+x+','+y;
+        segmentStart=x;lastX=x;
+      });
+      if(segmentStart!==undefined)cpuArea+=' L'+lastX+',90 Z';
+      byId('cpuLine').setAttribute('d',cpuLine);byId('cpuArea').setAttribute('d',cpuArea);
+      const heapPoints=points(heap,heapMax);
+      byId('heapLine').setAttribute('points',heapPoints);byId('heapArea').setAttribute('points',heap.length?'0,90 '+heapPoints+' 300,90':'');
+      byId('cpuValue').textContent=Number.isFinite(cpu.at(-1))?cpu.at(-1).toFixed(1)+'%':'—';
+      byId('heapValue').textContent=heap.length?bytes(heap.at(-1)):'—';
+      byId('recording').textContent=recordingStartedAt?'● CPU 录制中 '+elapsed(Date.now()-recordingStartedAt):'';
+      renderY('cpuYAxis',cpuMax,value=>Math.round(value)+'%');renderY('heapYAxis',heapMax,bytes);
+      renderAxis('cpuAxis');renderAxis('heapAxis');byId('empty').hidden=model.targetActive;byId('charts').hidden=!model.targetActive;
+    };
     window.addEventListener('message',event=>{if(event.data?.command==='runtime-metrics'){samples.push(event.data.metrics);if(samples.length>300)samples.shift()}else if(event.data?.command==='cpu-recording'){recordingStartedAt=event.data.startedAt}else if(event.data?.command==='target-state'){model.targetActive=event.data.active;if(!model.targetActive)samples=[]}render()});
     setInterval(render,1000);render();
   </script>

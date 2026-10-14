@@ -41,11 +41,13 @@ type layoutResult struct {
 }
 
 type listedPackage struct {
-	Dir        string
-	ImportPath string
-	Name       string
-	GoFiles    []string
-	CgoFiles   []string
+	Dir            string
+	ImportPath     string
+	Name           string
+	GoFiles        []string
+	CgoFiles       []string
+	TestGoFiles    []string
+	IgnoredGoFiles []string
 }
 
 func main() {
@@ -88,6 +90,7 @@ func inspectStruct(filename, structName string) (layoutResult, error) {
 	var targetFile *ast.File
 	cleanFilename, _ := filepath.Abs(filename)
 	activeFiles := append(append([]string(nil), listed.GoFiles...), listed.CgoFiles...)
+	activeFiles = append(activeFiles, listed.TestGoFiles...)
 	for _, name := range activeFiles {
 		parsedName := filepath.Join(listed.Dir, name)
 		parsedFile, parseErr := parser.ParseFile(fset, parsedName, nil, parser.ParseComments)
@@ -151,7 +154,12 @@ func inspectStruct(filename, structName string) (layoutResult, error) {
 	if packagePath == "" {
 		packagePath = targetPackage.Name
 	}
-	checked, checkErr := configuration.Check(packagePath, fset, files, nil)
+	information := &types.Info{
+		Types:  make(map[ast.Expr]types.TypeAndValue),
+		Uses:   make(map[*ast.Ident]types.Object),
+		Scopes: make(map[ast.Node]*types.Scope),
+	}
+	checked, checkErr := configuration.Check(packagePath, fset, files, information)
 	if checked == nil {
 		return layoutResult{}, fmt.Errorf("could not type-check package: %v (%s)", checkErr, strings.Join(typeErrors, "; "))
 	}
@@ -200,7 +208,22 @@ func inspectStruct(filename, structName string) (layoutResult, error) {
 	currentFields, currentSize := describeLayout(structType, currentOrder, sizes)
 	optimizedFields, optimizedSize := describeLayout(structType, optimizedOrder, sizes)
 
-	reasons := safetyReasons(targetPackage, targetFile, typeSpec, structNode, structName, source)
+	// These files may contain positional literals even though they are not built here.
+	for _, name := range append(append([]string(nil), listed.TestGoFiles...), listed.IgnoredGoFiles...) {
+		parsedName := filepath.Join(listed.Dir, name)
+		if _, included := targetPackage.Files[parsedName]; included {
+			continue
+		}
+		parsedFile, parseErr := parser.ParseFile(fset, parsedName, nil, parser.ParseComments)
+		if parseErr != nil {
+			return layoutResult{}, fmt.Errorf("check field-order uses in %s: %w", name, parseErr)
+		}
+		targetPackage.Files[parsedName] = parsedFile
+	}
+	reasons := safetyReasons(targetPackage, targetFile, typeSpec, structNode, structName, source, information, named)
+	if checkErr != nil {
+		reasons = append(reasons, "the package has type-checking errors")
+	}
 	result := layoutResult{
 		Name:            structName,
 		File:            filename,
@@ -212,7 +235,7 @@ func inspectStruct(filename, structName string) (layoutResult, error) {
 		SafeToApply:     len(reasons) == 0,
 		SafetyReasons:   reasons,
 	}
-	if result.SafeToApply && optimizedSize < currentSize {
+	if optimizedSize < currentSize {
 		optimizedSource, rewriteErr := reorderStructSource(
 			source,
 			fset,
@@ -224,6 +247,22 @@ func inspectStruct(filename, structName string) (layoutResult, error) {
 			result.SafetyReasons = append(result.SafetyReasons, rewriteErr.Error())
 		} else {
 			result.OptimizedSource = string(optimizedSource)
+			if result.SafeToApply {
+				candidate, err := parser.ParseFile(fset, filename, optimizedSource, parser.ParseComments)
+				candidateFiles := append([]*ast.File(nil), files...)
+				for index, file := range candidateFiles {
+					if file == targetFile {
+						candidateFiles[index] = candidate
+					}
+				}
+				if err == nil {
+					_, err = configuration.Check(packagePath, fset, candidateFiles, nil)
+				}
+				if err != nil {
+					result.SafeToApply = false
+					result.SafetyReasons = append(result.SafetyReasons, "the reordered source does not type-check")
+				}
+			}
 		}
 	}
 	return result, nil
@@ -321,6 +360,8 @@ func safetyReasons(
 	value *ast.StructType,
 	structName string,
 	source []byte,
+	information *types.Info,
+	structType types.Type,
 ) []string {
 	var reasons []string
 	if ast.IsExported(structName) {
@@ -333,13 +374,53 @@ func safetyReasons(
 			reasons = append(reasons, "the struct contains a grouped field declaration")
 		}
 	}
-	for _, parsedFile := range pkg.Files {
+	for parsedName, parsedFile := range pkg.Files {
+		directCalls := make(map[*ast.Ident]bool)
+		ast.Inspect(parsedFile, func(node ast.Node) bool {
+			if call, ok := node.(*ast.CallExpr); ok {
+				switch function := call.Fun.(type) {
+				case *ast.SelectorExpr:
+					directCalls[function.Sel] = true
+				case *ast.Ident:
+					directCalls[function] = true
+				}
+			}
+			return true
+		})
 		ast.Inspect(parsedFile, func(node ast.Node) bool {
 			switch candidate := node.(type) {
+			case *ast.Ident:
+				if function, ok := information.Uses[candidate].(*types.Func); ok && function.Pkg() != nil &&
+					function.Pkg().Path() == "fmt" && !directCalls[candidate] {
+					reasons = append(reasons, "fmt is called indirectly and its formatted values cannot be checked")
+				}
+			case *ast.TypeSpec:
+				if candidate.Name.Name != structName {
+					ast.Inspect(candidate.Type, func(n ast.Node) bool {
+						if identifier, ok := n.(*ast.Ident); ok && identifier.Name == structName {
+							reasons = append(reasons, "another type references this struct and may hide positional uses")
+						}
+						return true
+					})
+				}
+			case *ast.FuncDecl:
+				if ast.IsExported(candidate.Name.Name) && !strings.HasSuffix(parsedName, "_test.go") {
+					ast.Inspect(candidate, func(n ast.Node) bool {
+						if identifier, ok := n.(*ast.Ident); ok && identifier.Name == structName {
+							reasons = append(reasons, "an exported function references this struct")
+						}
+						return true
+					})
+				}
 			case *ast.CompositeLit:
 				identifier, ok := candidate.Type.(*ast.Ident)
-				if !ok || identifier.Name != structName {
+				if candidate.Type != nil && (!ok || identifier.Name != structName) {
 					return true
+				}
+				if candidate.Type == nil {
+					if literalType := information.TypeOf(candidate); literalType != nil && !types.Identical(literalType, structType) {
+						return true
+					}
 				}
 				for _, element := range candidate.Elts {
 					if _, keyed := element.(*ast.KeyValueExpr); !keyed {
@@ -348,6 +429,31 @@ func safetyReasons(
 					}
 				}
 			case *ast.CallExpr:
+				var object types.Object
+				switch function := candidate.Fun.(type) {
+				case *ast.SelectorExpr:
+					object = information.Uses[function.Sel]
+				case *ast.Ident:
+					object = information.Uses[function]
+				}
+				if function, ok := object.(*types.Func); ok && function.Pkg() != nil && function.Pkg().Path() == "fmt" {
+					arguments := candidate.Args
+					switch function.Name() {
+					case "Fprint", "Fprintf", "Fprintln", "Fscan", "Fscanf", "Fscanln":
+						if len(arguments) > 0 {
+							arguments = arguments[1:]
+						}
+					}
+					for _, argument := range arguments {
+						if typeMayContainLayout(information.TypeOf(argument), structType, make(map[types.Type]bool)) {
+							reasons = append(reasons, "fmt may observe this struct's field order through a struct or dynamic value")
+							break
+						}
+					}
+				}
+				if identifier, ok := candidate.Fun.(*ast.Ident); ok && identifier.Name == structName {
+					reasons = append(reasons, "the package converts a value to this struct")
+				}
 				selector, ok := candidate.Fun.(*ast.SelectorExpr)
 				if ok && selector.Sel.Name == "Offsetof" {
 					reasons = append(reasons, "the package uses unsafe.Offsetof")
@@ -360,7 +466,11 @@ func safetyReasons(
 			switch pathValue {
 			case "C":
 				reasons = append(reasons, "the package uses cgo")
-			case "encoding/binary", "encoding/json", "encoding/xml":
+			case "fmt":
+				if information.Scopes[parsedFile] == nil {
+					reasons = append(reasons, "fmt usage in an excluded source file cannot be type-checked")
+				}
+			case "unsafe", "reflect", "encoding/binary", "encoding/json", "encoding/xml":
 				reasons = append(reasons, "the package imports "+pathValue+" and field order may affect external output")
 			}
 		}
@@ -372,6 +482,51 @@ func safetyReasons(
 		reasons = append(reasons, "the selected struct could not be tied to the active source file")
 	}
 	return uniqueStrings(reasons)
+}
+
+func typeMayContainLayout(value, layout types.Type, seen map[types.Type]bool) bool {
+	if value == nil || types.Identical(value, layout) {
+		return true
+	}
+	if named, ok := value.(*types.Named); ok {
+		if selected, ok := layout.(*types.Named); ok && named.Origin() == selected.Origin() {
+			return true
+		}
+	}
+	if seen[value] {
+		return false
+	}
+	seen[value] = true
+	switch value := value.(type) {
+	case *types.Pointer:
+		return typeMayContainLayout(value.Elem(), layout, seen)
+	case *types.Slice:
+		return typeMayContainLayout(value.Elem(), layout, seen)
+	case *types.Array:
+		return typeMayContainLayout(value.Elem(), layout, seen)
+	case *types.Map:
+		return typeMayContainLayout(value.Key(), layout, seen) || typeMayContainLayout(value.Elem(), layout, seen)
+	case *types.Struct:
+		for index := 0; index < value.NumFields(); index++ {
+			if typeMayContainLayout(value.Field(index).Type(), layout, seen) {
+				return true
+			}
+		}
+	case *types.Tuple:
+		for index := 0; index < value.Len(); index++ {
+			if typeMayContainLayout(value.At(index).Type(), layout, seen) {
+				return true
+			}
+		}
+	case *types.Interface:
+		// A dynamic value may contain the selected struct despite its static type.
+		return true
+	default:
+		if underlying := value.Underlying(); underlying != value {
+			return typeMayContainLayout(underlying, layout, seen)
+		}
+	}
+	return false
 }
 
 func reorderStructSource(

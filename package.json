@@ -93,6 +93,12 @@
         "title": "GoTune: 使用 launch.json 启动性能分析"
       },
       {
+        "command": "gotune.profileTest",
+        "title": "GoTune: 测试性能分析",
+        "shortTitle": "测试性能分析",
+        "enablement": "editorLangId == go && resourceFilename =~ /_test\\.go$/"
+      },
+      {
         "command": "gotune.stopProfilerTarget",
         "title": "GoTune: 停止分析目标",
         "icon": "$(debug-stop)"
@@ -186,6 +192,11 @@
         }
       ],
       "gotune.editorContext": [
+        {
+          "command": "gotune.profileTest",
+          "when": "resourceFilename =~ /_test\\.go$/",
+          "group": "profile@0"
+        },
         {
           "command": "gotune.showCurrentFunctionInProfile",
           "when": "gotune.hasActiveProfile",

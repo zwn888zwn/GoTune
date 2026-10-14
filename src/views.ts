@@ -32,10 +32,8 @@ export function runningItems(
 ): vscode.TreeItem[] {
   if (snapshot.status === 'idle') {
     return [
-      new RunningItem('启动当前 Go main', '自动注入 pprof 并运行当前 main 包', 'run', 'gotune.runWithProfiler'),
-      new RunningItem('使用 launch.json 启动', '复用运行参数和环境变量', 'debug-start', 'gotune.runLaunchWithProfiler'),
-      new RunningItem('连接 pprof 服务', '分析已经运行的 Go 进程', 'plug', 'gotune.fetchProfile'),
-      new RunningItem('导入 pprof 文件', '打开已有 CPU 或 Heap Profile', 'folder-opened', 'gotune.importProfile')
+      new RunningItem('启动当前 Go main', undefined, 'run', 'gotune.runWithProfiler'),
+      new RunningItem('更多…', '其他启动方式、连接与导入', 'ellipsis', 'gotune.moreActions')
     ];
   }
   if (snapshot.status === 'starting') {
@@ -52,18 +50,14 @@ export function runningItems(
     new RunningItem(
       cpuRecordingStartedAt ? '停止 CPU 录制' : '开始 CPU 录制',
       cpuRecordingStartedAt
-        ? `已录制 ${formatElapsed(Date.now() - cpuRecordingStartedAt)} · 停止后自动打开 Profile`
-        : '录制期间请触发需要分析的业务操作',
+        ? formatElapsed(Date.now() - cpuRecordingStartedAt)
+        : undefined,
       cpuRecordingStartedAt ? 'debug-stop' : 'record',
       'gotune.captureCpu'
     ),
-    new RunningItem('Heap（GC 后）', '强制 GC 后查看仍然存活的分配路径', 'database', 'gotune.captureHeap'),
-    new RunningItem('累计分配', '查看累计分配空间和对象数量', 'symbol-array', 'gotune.captureAllocations'),
-    new RunningItem('Goroutine', '查看当前 goroutine 调用栈', 'list-tree', 'gotune.captureGoroutines'),
-    new RunningItem('Heap（不 GC）', '不触发 GC，直接查看当前 Heap', 'database', 'gotune.captureHeapNoGc'),
-    new RunningItem('阻塞', '查看 goroutine 阻塞等待；需要启用竞争采样', 'debug-pause', 'gotune.captureBlock'),
-    new RunningItem('锁竞争', '查看 Mutex 竞争；需要启用竞争采样', 'lock', 'gotune.captureMutex'),
-    new RunningItem('查看目标输出', undefined, 'output', 'gotune.showTargetOutput'),
+    new RunningItem('Go 堆内存', 'GC 后快照', 'database', 'gotune.captureHeap'),
+    new RunningItem('Goroutine', undefined, 'list-tree', 'gotune.captureGoroutines'),
+    new RunningItem('更多…', undefined, 'ellipsis', 'gotune.moreActions'),
     new RunningItem('停止目标', undefined, 'debug-stop', 'gotune.stopProfilerTarget')
   ];
 }
