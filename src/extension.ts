@@ -19,6 +19,7 @@ import { isMainGoSource } from './goSource';
 import { readGitState } from './gitState';
 import { GoroutineTracker } from './goroutine';
 import { launchTargetIdentity } from './launch';
+import { registerProfileTools } from './languageModelTools';
 import {
   addCaptureToInvestigation,
   addFindingsToInvestigation,
@@ -294,6 +295,50 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   let cpuRecordingStartedAt: number | undefined;
   let testProfiling = false;
   let testAbortController: AbortController | undefined;
+  registerProfileTools(context, () => ({
+    sessions,
+    activeSessionId: activeSession?.id,
+    baselineSessionId,
+    hasRawProfile: id => loadedRawProfileIds.has(id),
+    sourcePathMappings: configuredSourcePathMappings()
+  }), () => {
+    const execution = resolveGoExecutionConfiguration();
+    const config = vscode.workspace.getConfiguration('gotune');
+    const document = vscode.window.activeTextEditor?.document;
+    return {
+      runtime: runner.snapshot,
+      cpuRecordingStartedAt,
+      testProfiling,
+      remoteName: vscode.env.remoteName,
+      workspaceFolders: (vscode.workspace.workspaceFolders ?? [])
+        .filter(folder => folder.uri.scheme === 'file')
+        .map(folder => ({ name: folder.name, directory: folder.uri.fsPath })),
+      workspaceFile: vscode.workspace.workspaceFile?.scheme === 'file'
+        ? vscode.workspace.workspaceFile.fsPath : undefined,
+      activeEditor: document?.uri.scheme === 'file' ? {
+        file: document.uri.fsPath,
+        isGoFile: document.languageId === 'go',
+        isTestFile: document.languageId === 'go' && document.uri.fsPath.endsWith('_test.go'),
+        isMainPackage: document.languageId === 'go' && isMainGoSource(document.getText())
+      } : undefined,
+      goExecution: {
+        goExecutable: execution.goExecutable,
+        buildFlags: execution.buildFlags,
+        programArguments: config.get<string[]>('runArguments', []),
+        environmentKeys: Object.keys(execution.environment)
+      },
+      launchConfigurations: goLaunchConfigurations().map(({ folder, configuration }) => ({
+        name: configuration.name,
+        workspaceFolder: folder.uri.fsPath,
+        program: typeof configuration.program === 'string' ? configuration.program : undefined,
+        cwd: typeof configuration.cwd === 'string' ? configuration.cwd : undefined,
+        mode: typeof configuration.mode === 'string' ? configuration.mode : undefined
+      })),
+      scenarios,
+      sourcePathMappings: configuredSourcePathMappings(),
+      defaultCaptureSeconds: config.get<number>('captureCpuSeconds', 10)
+    };
+  });
   const goroutineTracker = new GoroutineTracker();
   const codeLensProvider = new HotspotCodeLensProvider();
   const heatHintProvider = new ProfileHeatInlayHintProvider();

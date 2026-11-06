@@ -19,6 +19,42 @@ The default sidebar contains only Analyze and Findings. Raw profiles, manual
 captures, saved scenarios, Top, Flame Graph, Call Tree, Source, and
 `go tool trace` remain available under **Show advanced evidence**.
 
+## Analyze with Copilot Chat
+
+GoTune bundles the `gotune-profiler` Agent Skill and four read-only tools.
+Install or update the extension in VS Code 1.109 or newer; no Skill files need
+to be copied into your project or user directory. Enable Agent Skills and the
+GoTune tools in Copilot Chat if you previously disabled them.
+
+Start a target or import a profile in GoTune, then ask in Copilot Chat's Agent mode:
+
+> Use GoTune to inspect the current performance context. Reuse existing evidence,
+> collect missing data if needed, and explain expensive call paths using source code.
+
+You can also invoke `/gotune-profiler`, or reference `#gotuneContext`, `#gotuneProfiles`,
+`#gotuneProfile`, and `#gotuneCompare` directly. Tools work with tool-capable
+models available in Copilot Chat, including models supplied by a bridge.
+
+The context tool exposes the managed target's status, live pprof URLs with the
+current process's access token, recording/sampling state, Go settings, launch
+configuration references, the active test file and saved performance scenarios.
+It never probes an endpoint or starts a workload. Environment values and full
+launch configuration contents are not included; the agent can inspect the
+relevant settings when needed. Historical profile URLs are not treated as live.
+For remote workspaces, collection must run on the workspace host, where the
+localhost endpoint lives.
+
+The other tools list captures, query ranked hotspots and function-level stack/line
+evidence, and compare two explicit profile IDs. Results include units, source
+path mappings, pagination/truncation markers and comparison warnings. A missing
+raw profile requires reimport or recapture; a cached summary is not used as
+complete evidence. The tools do not start targets, record new profiles, edit
+code, or change your selected profile/baseline. The agent can use its host's
+terminal/file tools to collect missing evidence from an available endpoint and
+analyze it with the configured Go toolchain. Terminal-collected files do not
+automatically enter GoTune's history. Reproduction still needs a known workload;
+if none is configured, the agent should ask how to reproduce the problem.
+
 ## Start from code
 
 Put the cursor in a Go function and run **GoTune: Analyze Current Function

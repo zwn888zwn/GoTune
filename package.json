@@ -2,7 +2,7 @@
   "name": "gotune",
   "displayName": "GoTune",
   "description": "Source-centered Go performance analysis for VS Code.",
-  "version": "0.6.0",
+  "version": "0.6.2",
   "publisher": "gotune",
   "repository": {
     "type": "git",
@@ -10,7 +10,7 @@
   },
   "license": "MIT",
   "engines": {
-    "vscode": "^1.100.0"
+    "vscode": "^1.109.0"
   },
   "categories": [
     "Programming Languages",
@@ -36,6 +36,88 @@
     "typescript": "^7.0.2"
   },
   "contributes": {
+    "chatSkills": [
+      {
+        "path": "./skills/gotune-profiler/SKILL.md"
+      }
+    ],
+    "languageModelTools": [
+      {
+        "name": "gotune_getAnalysisContext",
+        "displayName": "GoTune: 获取当前分析上下文",
+        "modelDescription": "Read the current GoTune analysis context before investigating Go performance: managed target status, live authenticated pprof GET URLs, CPU recording and contention-sampling state, workspace/Go settings, launch configuration references, test-file context, saved workloads/scenarios, source mappings and existing profile IDs. Does not start, stop, probe or capture anything. URLs belong only to the current managed process and must be used from the workspace extension host (remote localhost differs from desktop). Use existing evidence first, then host terminal/file tools for missing data. Configuration references and saved scenarios are not proof of a running workload. Temporary access tokens in URLs are for collection, not for inclusion in reports.",
+        "userDescription": "读取运行目标、带当前实例访问参数的 pprof 入口、启动方式及性能场景；不执行采集。",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "gotuneContext",
+        "icon": "$(inspect)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "offset": { "type": "integer", "minimum": 0, "description": "Existing-profile page offset; defaults to 0. Other context is returned on each call." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Existing-profile page size; defaults to 20." }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "gotune_listProfiles",
+        "displayName": "GoTune: 查看性能采集记录",
+        "modelDescription": "List GoTune profiles in the current VS Code workspace, including active/baseline IDs, target, metric, duration and raw-data availability. Read-only. Call first to select explicit IDs for performance analysis; does not capture or start programs.",
+        "userDescription": "读取当前工作区的 GoTune 采集记录，不启动程序或修改文件。",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "gotuneProfiles",
+        "icon": "$(pulse)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "offset": { "type": "integer", "minimum": 0, "description": "Page offset; defaults to 0." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Page size; defaults to 20." }
+          },
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "gotune_queryProfile",
+        "displayName": "GoTune: 查询热点与调用路径",
+        "modelDescription": "Read measured performance evidence from a GoTune profile ID. Without functionId, returns hotspots ranked by self or cumulative cost. With a functionId from those results, returns that function's source-line costs and top sampled calling paths. Locations are one-based and source-path mapped. Uses raw-backed data only; never captures, edits code or changes the active panel. Read nextOffset for paginated hotspots/lines and truncation markers for bounded call paths.",
+        "userDescription": "读取指定采集的热点、调用路径和源码行开销。",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "gotuneProfile",
+        "icon": "$(pulse)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "sessionId": { "type": "string", "minLength": 1, "description": "Exact profile ID returned by gotune_listProfiles." },
+            "functionId": { "type": "string", "minLength": 1, "description": "Optional function ID from this profile's hotspot results; omit to list hotspots." },
+            "sortBy": { "type": "string", "enum": ["self", "cumulative"], "description": "Hotspot ranking; defaults to cumulative. Function lines are ranked by cumulative cost." },
+            "offset": { "type": "integer", "minimum": 0, "description": "Hotspot or source-line page offset; defaults to 0." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Hotspot or source-line page size; defaults to 20." }
+          },
+          "required": ["sessionId"],
+          "additionalProperties": false
+        }
+      },
+      {
+        "name": "gotune_compareProfiles",
+        "displayName": "GoTune: 比较性能采集",
+        "modelDescription": "Compare two explicit GoTune profile IDs without changing the UI baseline. Returns raw cumulative-cost differences, units and comparison warnings, sorted by absolute delta. Rejects incompatible metrics, targets, durations, scenarios and non-delta allocation profiles. A raw sample decrease is not proof of a speedup; confirm matching workload and capture conditions.",
+        "userDescription": "比较两次采集的原始指标，保留条件不一致的提示。",
+        "canBeReferencedInPrompt": true,
+        "toolReferenceName": "gotuneCompare",
+        "icon": "$(git-compare)",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "baselineSessionId": { "type": "string", "minLength": 1, "description": "Baseline profile ID from gotune_listProfiles." },
+            "currentSessionId": { "type": "string", "minLength": 1, "description": "Different profile ID to compare with the baseline." },
+            "offset": { "type": "integer", "minimum": 0, "description": "Comparison page offset; defaults to 0." },
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Comparison page size; defaults to 20." }
+          },
+          "required": ["baselineSessionId", "currentSessionId"],
+          "additionalProperties": false
+        }
+      }
+    ],
     "viewsContainers": {
       "activitybar": [
         {
