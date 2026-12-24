@@ -1,0 +1,63 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-NONCE'; script-src 'nonce-NONCE'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style nonce="NONCE">
+*{box-sizing:border-box}body{margin:0;color:var(--vscode-foreground);font:var(--vscode-font-size) var(--vscode-font-family);background:var(--vscode-editor-background);padding:0 18px}
+main{max-width:720px;margin:clamp(14px,5vh,55px) auto}
+header,footer,.group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font-size:17px;font-weight:550;margin:0 0 7px}small,p{font-size:12px;color:var(--vscode-descriptionForeground);line-height:1.55}small{overflow-wrap:anywhere}
+section{margin:18px 0 12px;border-block:1px solid var(--vscode-panel-border);padding:20px 0;display:grid;gap:14px}
+label{display:grid;grid-template-columns:100px 1fr;align-items:baseline;gap:12px}
+input,textarea,button{font:inherit;color:inherit;border:1px solid transparent;border-radius:4px}
+input,textarea{padding:6px 8px;min-width:0;width:100%;background:var(--vscode-input-background);color:var(--vscode-input-foreground);border-color:var(--vscode-input-border,transparent);font-family:var(--vscode-editor-font-family)}
+textarea{resize:vertical;line-height:1.55}
+:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}
+button{background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);cursor:pointer;padding:5px 13px}
+button:hover{background:var(--vscode-button-secondaryHoverBackground)}button:disabled{opacity:.5}
+#save{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}#save:hover{background:var(--vscode-button-hoverBackground)}
+#native,#close{background:transparent;color:var(--vscode-textLink-foreground)}#run span{color:var(--vscode-testing-iconPassed,#79b773)}
+#error{color:var(--vscode-errorForeground);overflow-wrap:anywhere}[hidden]{display:none}
+@media(max-width:510px){label{grid-template-columns:1fr;gap:5px}header,footer{gap:12px}button{padding:5px 9px}}
+</style></head><body>
+<main>
+<header><div><h1>运行与调试配置</h1><small id="context"></small></div><button id="native">打开原生配置 ↗</button></header>
+<form>
+<section>
+<label>名称<input name="name" required></label>
+<label><span id="entry">启动目标</span><input name="program" required spellcheck="false"></label>
+<label>工作目录<input name="cwd" spellcheck="false" placeholder="使用调试器默认值"></label>
+<label id="flags">构建参数<input name="buildFlags" spellcheck="false" placeholder="-tags=dev"></label>
+<label>程序参数<textarea name="args" rows="3" spellcheck="false" placeholder="每行一个参数，空格会保留"></textarea></label>
+<label>环境变量<textarea name="env" rows="3" spellcheck="false" placeholder="每行一个 KEY=value"></textarea></label>
+</section>
+<p>运行和调试使用当前表单。保存会写入项目的 .vscode/launch.json，请勿在共享配置中填写密钥。</p>
+<p id="error" role="alert"></p>
+<footer><div class="group"><button id="run"><span>▶</span> 运行</button><button id="debug">调试</button></div><div class="group"><button id="close" type="button">取消</button><button id="save">保存到项目</button></div></footer>
+</form>
+</main>
+<script nonce="NONCE">
+const vscode = acquireVsCodeApi(), form = document.querySelector('form'), byId = id => document.getElementById(id);
+const busy = value => form.querySelectorAll('[type=submit],button:not([type])').forEach(b => b.disabled=value);
+busy(true);
+window.addEventListener('message', ({data}) => {
+  if(data.fields) {
+    for(const [name,value] of Object.entries(data.fields)) form.elements.namedItem(name).value = value;
+    byId('context').textContent = data.folder + '  /  ' + data.adapter;
+    byId('flags').hidden = data.adapter !== 'go';
+    byId('entry').textContent = data.entry === 'mainClass' ? '主类或文件' : data.entry === 'module' ? '模块' : '启动目标';
+    if(data.stringArgs) form.elements.namedItem('args').placeholder = '完整参数字符串';
+  }
+  if(data.error) byId('error').textContent = data.error;
+  busy(false);
+});
+form.onsubmit = event => {
+  event.preventDefault();
+  if (!event.submitter) return;
+  busy(true);
+  byId('error').textContent='';
+  vscode.postMessage({type:event.submitter.id,fields:Object.fromEntries(new FormData(form))});
+};
+for(const id of ['native','close']) byId(id).onclick = () => vscode.postMessage({type:id});
+vscode.postMessage({type:'ready'});
+</script></body></html>

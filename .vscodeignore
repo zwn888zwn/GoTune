@@ -8,3 +8,5 @@ src/**
 node_modules/**
 tsconfig.json
 **/*.map
+
+out/gotune-native-demo/**

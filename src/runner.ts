@@ -65,7 +65,7 @@ export class ProfilerRunner implements vscode.Disposable {
   constructor(private readonly output: vscode.OutputChannel) {
     this.debugSubscriptions = [
       vscode.debug.onDidStartDebugSession((session) => {
-        if (session.configuration.__gotuneProfilerMarker === this.debugMarker) {
+        if (this.debugMarker && session.configuration.__gotuneProfilerMarker === this.debugMarker) {
           this.debugSession = session;
         }
       }),

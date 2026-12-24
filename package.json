@@ -18,6 +18,10 @@
   ],
   "activationEvents": [
     "onLanguage:go",
+    "onLanguage:java",
+    "onLanguage:python",
+    "onLanguage:javascript",
+    "onView:gotune.launchers",
     "onView:gotune.running",
     "onView:gotune.liveView",
     "onView:gotune.sessions",
@@ -135,6 +139,7 @@
       ]
     },
     "views": {
+      "debug": [{ "id": "gotune.launchers", "name": "启动目标", "icon": "$(run-all)" }],
       "gotune": [
         {
           "id": "gotune.running",
@@ -160,6 +165,15 @@
       ]
     },
     "commands": [
+      { "command": "gotune.runCurrent", "title": "GoTune: 运行当前文件", "icon": "$(play)" },
+      { "command": "gotune.debugCurrent", "title": "GoTune: 调试当前文件", "icon": "$(debug-alt)" },
+      { "command": "gotune.pinTarget", "title": "GoTune: 固定启动目标" },
+      { "command": "gotune.findMain", "title": "GoTune: 发现 Go 入口", "icon": "$(search)" },
+      { "command": "gotune.selectRun", "title": "GoTune: 选择启动目标" },
+      { "command": "gotune.run", "title": "GoTune: 运行所选目标", "icon": "$(play)" },
+      { "command": "gotune.debug", "title": "GoTune: 调试所选目标", "icon": "$(debug-alt)" },
+      { "command": "gotune.editRun", "title": "GoTune: 编辑运行和调试配置", "icon": "$(settings-gear)" },
+      { "command": "gotune.stopRun", "title": "GoTune: 停止运行", "icon": "$(debug-stop)", "enablement": "inDebugMode" },
       {
         "command": "gotune.importProfile",
         "title": "GoTune: 导入 pprof 文件",
@@ -168,7 +182,7 @@
       {
         "command": "gotune.runWithProfiler",
         "title": "GoTune: 启动并连接性能分析",
-        "icon": "$(run)"
+        "icon": "$(pulse)"
       },
       {
         "command": "gotune.runLaunchWithProfiler",
@@ -242,7 +256,12 @@
       }
     ],
     "menus": {
+      "commandPalette": [{ "command": "gotune.pinTarget", "when": "false" }],
       "view/title": [
+        { "command": "gotune.run", "when": "view == gotune.launchers", "group": "navigation@1" },
+        { "command": "gotune.debug", "when": "view == gotune.launchers", "group": "navigation@2" },
+        { "command": "gotune.editRun", "when": "view == gotune.launchers", "group": "navigation@3" },
+        { "command": "gotune.stopRun", "when": "view == gotune.launchers && inDebugMode", "group": "navigation@4" },
         {
           "command": "gotune.runWithProfiler",
           "when": "view == gotune.running && !gotune.targetActive",
@@ -255,6 +274,9 @@
         }
       ],
       "view/item/context": [
+        { "command": "gotune.run", "when": "view == gotune.launchers && viewItem == launch", "group": "inline@1" },
+        { "command": "gotune.debug", "when": "view == gotune.launchers && (viewItem == launch || viewItem == attach)", "group": "inline@2" },
+        { "command": "gotune.editRun", "when": "view == gotune.launchers && (viewItem == launch || viewItem == attach)", "group": "inline@3" },
         {
           "command": "gotune.setBaseline",
           "when": "view == gotune.sessions && viewItem == gotuneSession",
@@ -294,6 +316,9 @@
         }
       ],
       "editor/title": [
+        { "command": "gotune.runCurrent", "when": "editorLangId == go && !inDebugMode", "group": "navigation@15" },
+        { "command": "gotune.debugCurrent", "when": "editorLangId == go && !inDebugMode", "group": "navigation@16" },
+        { "command": "gotune.stopRun", "when": "editorLangId == go && inDebugMode", "group": "navigation@15" },
         {
           "command": "gotune.runWithProfiler",
           "when": "editorLangId == go && !gotune.targetActive",

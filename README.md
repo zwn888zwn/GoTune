@@ -19,6 +19,15 @@ The default sidebar contains only Analyze and Findings. Raw profiles, manual
 captures, saved scenarios, Top, Flame Graph, Call Tree, Source, and
 `go tool trace` remain available under **Show advanced evidence**.
 
+## Run and Debug
+
+Open **Run and Debug → 启动目标**. Choose **当前文件** to follow the editor, or select a specific target to keep running it while you edit other files. The status bar shows the selection with run, debug and edit controls. Stop acts on VS Code's active debug session.
+
+- Go main packages, Python scripts, Java main classes and Node.js files can run without saving a configuration. Go and Python main guards have inline actions. Java uses the Java debugger's existing editor actions. Use **查找 Go 入口…** to discover main packages across workspace folders.
+- Folder launch and attach configurations use their installed VS Code debuggers. Workspace-level compounds and dynamic providers use VS Code's own selection UI. Native views, shortcuts and profiling actions remain available.
+- Edit the entry point, working directory, arguments, environment and Go build flags. Run or debug the draft, or explicitly save to the folder's `.vscode/launch.json`. VS Code may reformat the configurations array when saving. Use the native editor for advanced settings. Avoid storing credentials in shared configurations.
+
+
 ## Analyze with Copilot Chat
 
 GoTune bundles the `gotune-profiler` Agent Skill and four read-only tools.

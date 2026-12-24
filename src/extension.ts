@@ -15,6 +15,7 @@ import {
   FunctionEvidenceItem
 } from './functionEvidence';
 import { showFunctionEvidencePanel } from './functionEvidenceView';
+import { registerRun } from './run';
 import { isMainGoSource } from './goSource';
 import { readGitState } from './gitState';
 import { GoroutineTracker } from './goroutine';
@@ -265,6 +266,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const diagnostics = vscode.languages.createDiagnosticCollection('gotune');
   const findingDiagnostics = vscode.languages.createDiagnosticCollection('gotune-findings');
   const targetOutput = vscode.window.createOutputChannel('GoTune Target');
+  registerRun(context, targetOutput, resolveGoExecutionConfiguration);
   const runner = new ProfilerRunner(targetOutput);
   const traceViewer = new TraceViewer(targetOutput);
   const pprofViewer = new PprofViewer(
@@ -4431,9 +4433,9 @@ interface GoExecutionConfiguration {
   buildFlags: string[];
 }
 
-function resolveGoExecutionConfiguration(): GoExecutionConfiguration {
-  const gotune = vscode.workspace.getConfiguration('gotune');
-  const go = vscode.workspace.getConfiguration('go');
+function resolveGoExecutionConfiguration(resource?: vscode.Uri): GoExecutionConfiguration {
+  const gotune = vscode.workspace.getConfiguration('gotune', resource);
+  const go = vscode.workspace.getConfiguration('go', resource);
   const configuredExecutable = gotune.get<string>('goExecutable', 'go');
   const alternateTools = go.get<Record<string, string>>('alternateTools', {});
   const goroot = go.get<string>('goroot');

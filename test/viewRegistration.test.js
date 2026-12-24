@@ -8,7 +8,8 @@ const test = require('node:test');
 test('view registrations and focus commands reference contributed views', () => {
   const manifest = require('../package.json');
   const declared = new Set(Object.values(manifest.contributes.views).flat().map(view => view.id));
-  const source = fs.readFileSync(path.join(__dirname, '../src/extension.ts'), 'utf8');
+  const source = ['extension', 'run'].map(name =>
+    fs.readFileSync(path.join(__dirname, '../src', name + '.ts'), 'utf8')).join('\n');
   const registered = new Set([...source.matchAll(/register(?:TreeDataProvider|WebviewViewProvider)\(\s*'([^']+)'/g)]
     .map(match => match[1]));
   assert.deepEqual(registered, declared);
