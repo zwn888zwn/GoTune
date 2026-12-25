@@ -1,3 +1,4 @@
+import { controlStyles } from './uiStyles';
 import * as vscode from 'vscode';
 import { StructLayoutField, StructLayoutResult } from './structLayout';
 
@@ -76,6 +77,7 @@ h1{font-size:20px}.cards{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.car
 .notice{border-left:3px solid var(--vscode-charts-blue);padding:9px 12px;background:var(--vscode-textBlockQuote-background);margin:12px 0}.warning{border-left-color:var(--vscode-editorWarning-foreground)}
 .path,.note{color:var(--vscode-descriptionForeground);font-size:12px}.path{word-break:break-all}pre{white-space:pre-wrap;background:var(--vscode-textCodeBlock-background);padding:12px}
 button{border:0;padding:7px 12px;margin-right:8px;color:var(--vscode-button-foreground);background:var(--vscode-button-background);cursor:pointer}button:disabled{opacity:.5;cursor:default}details{margin:10px 0;color:var(--vscode-descriptionForeground)}
+${controlStyles}
 </style></head><body>
 <h1>${escapeHtml(result.name)} 结构体内存布局</h1>
 <div class="path">${escapeHtml(result.file)}:${result.line}</div>

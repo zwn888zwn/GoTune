@@ -1,3 +1,4 @@
+import { controlStyles } from './uiStyles';
 import * as vscode from 'vscode';
 import { ScenarioRunRecord } from './model';
 
@@ -21,6 +22,7 @@ body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);paddin
 h1{font-size:20px}.meta{color:var(--vscode-descriptionForeground);margin-bottom:15px}
 table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:7px 8px;border-bottom:1px solid var(--vscode-panel-border)}th:first-child,td:first-child{text-align:left}
 .notice{padding:10px 12px;background:var(--vscode-textBlockQuote-background);border-left:3px solid var(--vscode-charts-blue)}
+${controlStyles}
 </style></head><body>
 <h1>${escapeHtml(scenarioName)}</h1>
 <div class="meta">Commit ${escapeHtml(shortCommit(current.gitCommit))}${current.gitDirty ? ' · working tree had tracked changes' : ''} · ${current.captureIds.length} runtime evidence capture(s)</div>

@@ -1,3 +1,4 @@
+import { controlStyles } from './uiStyles';
 import * as vscode from 'vscode';
 import { RuntimeMetrics } from './model';
 
@@ -68,7 +69,8 @@ function liveMetricsHtml(
     svg{display:block;width:100%;height:92px;border:1px solid var(--vscode-panel-border);border-radius:4px;background:var(--vscode-editor-background)}
     .grid{stroke:var(--vscode-panel-border);stroke-width:1}.cpu-area{fill:color-mix(in srgb,var(--vscode-charts-green) 24%,transparent)}.cpu-line{fill:none;stroke:var(--vscode-charts-green);stroke-width:2}.heap-area{fill:color-mix(in srgb,var(--vscode-charts-blue) 30%,transparent)}.heap-line{fill:none;stroke:var(--vscode-charts-blue);stroke-width:2}
     .axis{display:flex;justify-content:space-between;min-height:16px;padding:3px 0 0 42px;color:var(--vscode-descriptionForeground);font-size:10px;font-variant-numeric:tabular-nums}.recording{margin:-4px 0 0 42px;color:var(--vscode-errorForeground);font-variant-numeric:tabular-nums}
-  </style>
+  ${controlStyles}
+</style>
 </head>
 <body>
   <div class="empty" id="empty">启动目标后显示 CPU 与 Go 堆内存趋势。</div>

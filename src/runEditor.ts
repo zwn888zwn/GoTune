@@ -1,3 +1,4 @@
+import { controlStyles } from './uiStyles';
 import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import { applyForm, entryField, mergeLaunch, runForm } from './runConfig';
@@ -56,5 +57,5 @@ export async function showRunEditor(context: vscode.ExtensionContext, target: Ta
       if (!closed) void panel.webview.postMessage({ done: true });
     }
   });
-  panel.webview.html = Buffer.from(html).toString('utf8').replaceAll('NONCE', randomBytes(16).toString('hex'));
+  panel.webview.html = Buffer.from(html).toString('utf8').replace('/* CONTROL_STYLES */', controlStyles).replaceAll('NONCE', randomBytes(16).toString('hex'));
 }

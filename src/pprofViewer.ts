@@ -1,3 +1,4 @@
+import { controlStyles } from './uiStyles';
 import { ChildProcessWithoutNullStreams, execFile, spawn } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import * as http from 'node:http';
@@ -501,7 +502,8 @@ function viewerHtml(
     .tree-header{position:sticky;top:0;z-index:2;background:var(--vscode-editorGroupHeader-tabsBackground);font-weight:600}.tree-header>span,.tree-row>span{padding:5px 8px;text-align:right;display:flex;align-items:center;justify-content:flex-end}.tree-header>span:first-child,.tree-row>span:first-child{text-align:left;justify-content:flex-start}
     .tree-row{cursor:default;min-height:29px}.tree-row:hover{background:var(--vscode-list-hoverBackground)}.tree-row.selected{background:var(--vscode-list-activeSelectionBackground);color:var(--vscode-list-activeSelectionForeground)}.tree-row.match .tree-name{color:var(--vscode-editor-findMatchForeground);background:var(--vscode-editor-findMatchHighlightBackground);border-radius:2px}
     .function{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tree-guide{align-self:stretch;flex:0 0 16px;border-left:1px solid var(--vscode-tree-indentGuidesStroke,var(--vscode-panel-border));opacity:.8}.tree-branch{flex:0 0 14px;color:var(--vscode-tree-indentGuidesStroke,var(--vscode-descriptionForeground))}.twisty{flex:0 0 18px;width:18px;height:18px;margin-right:3px;padding:0;border:0;border-radius:3px;color:inherit;background:transparent;line-height:16px;cursor:pointer}.twisty:hover{background:var(--vscode-toolbar-hoverBackground)}.tree-name{overflow:hidden;text-overflow:ellipsis}.empty{padding:24px;color:var(--vscode-descriptionForeground)}
-  </style>
+  ${controlStyles}
+</style>
 </head>
 <body>
   <div class="toolbar">

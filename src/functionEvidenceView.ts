@@ -1,3 +1,4 @@
+import { controlStyles } from './uiStyles';
 import * as vscode from 'vscode';
 import { FunctionEvidenceItem, FunctionEvidenceReport } from './functionEvidence';
 import { EvidenceKind } from './model';
@@ -44,7 +45,8 @@ export function showFunctionEvidencePanel(
     .caller,.delta{margin:7px 0;color:var(--vscode-descriptionForeground)}
     .actions,.missing{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}button{border:0;padding:6px 10px;color:var(--vscode-button-foreground);background:var(--vscode-button-background)}button.secondary{color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}
     .empty{padding:18px;border:1px dashed var(--vscode-panel-border);color:var(--vscode-descriptionForeground)}
-  </style>
+  ${controlStyles}
+</style>
 </head>
 <body>
   <h1>${escapeHtml(report.function.name)}</h1>

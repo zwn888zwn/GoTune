@@ -1,3 +1,4 @@
+import { controlStyles } from './uiStyles';
 import * as vscode from 'vscode';
 import { isRuntimeFunction, isRuntimeHotspot, isRuntimeLine } from './classify';
 import { assessGoroutineSnapshot, GoroutineSnapshot } from './goroutine';
@@ -56,7 +57,8 @@ export function showRuntimeOverviewPanel(
     .chart{border:1px solid var(--vscode-panel-border);padding:10px;margin-bottom:14px}.chart-head{display:flex;justify-content:space-between;margin-bottom:8px}
     svg{width:100%;height:190px;background:var(--vscode-editor-background)}.heap{fill:none;stroke:var(--vscode-charts-blue);stroke-width:3}.goroutines{fill:none;stroke:var(--vscode-charts-orange);stroke-width:2}.legend{display:flex;gap:18px;font-size:12px}.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.dot.heap-dot{background:var(--vscode-charts-blue)}.dot.g-dot{background:var(--vscode-charts-orange)}
     .actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}.action{text-align:left;border:1px solid var(--vscode-panel-border);background:var(--vscode-button-secondaryBackground);color:var(--vscode-button-secondaryForeground);padding:11px 12px;cursor:pointer}.action:hover{background:var(--vscode-button-secondaryHoverBackground)}.action b{display:block;margin-bottom:3px}
-  </style>
+  ${controlStyles}
+</style>
 </head>
 <body>
   <h1>Live Performance Overview / 实时性能总览</h1>
@@ -186,7 +188,8 @@ export function showProfilePanel(
     .toolbar button{padding:6px 10px;color:var(--vscode-button-foreground);background:var(--vscode-button-background);border:0}.hint{color:var(--vscode-descriptionForeground);font-size:12px}
     .graph-wrap{height:calc(100vh - 360px);min-height:420px;overflow:auto;border:1px solid var(--vscode-panel-border);background:var(--vscode-editor-background)}
     .profile-graph{min-width:100%;height:auto}.profile-graph g.node{cursor:pointer}.profile-graph g.node:hover polygon,.profile-graph g.node:hover path,.profile-graph g.node.selected polygon,.profile-graph g.node.selected path{stroke:var(--vscode-focusBorder);stroke-width:4}
-  </style>
+  ${controlStyles}
+</style>
 </head>
 <body>
   <h1>${escapeHtml(session.name)}</h1>
@@ -358,7 +361,8 @@ export function showMemoryTrendPanel(
     .cards{display:grid;grid-template-columns:repeat(${trend.totals.length + 1},minmax(130px,1fr));gap:8px;margin-bottom:16px}.card{background:var(--vscode-editor-inactiveSelectionBackground);padding:10px 12px;border-radius:4px}.card strong{display:block;font-size:18px}.card span,.hint{font-size:12px;color:var(--vscode-descriptionForeground)}
     table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--vscode-panel-border)}.number{text-align:right;font-variant-numeric:tabular-nums}
     tr[data-file]:not([data-file=""]){cursor:pointer}tbody tr:hover{background:var(--vscode-list-hoverBackground)}.badge{display:inline-block;padding:2px 7px;border-radius:10px;background:var(--vscode-badge-background);color:var(--vscode-badge-foreground);font-size:11px}
-  </style>
+  ${controlStyles}
+</style>
 </head>
 <body>
   <h1>Memory Growth / 内存增长检测</h1>
@@ -447,7 +451,8 @@ export function showComparisonPanel(
     .number{text-align:right;font-variant-numeric:tabular-nums}
     .verdict{border-left:3px solid var(--vscode-charts-blue);background:var(--vscode-textBlockQuote-background);padding:10px 12px;margin-bottom:14px}.verdict[data-file]:not([data-file=""]){cursor:pointer}
     .warning{border-left:3px solid var(--vscode-editorWarning-foreground);background:var(--vscode-textBlockQuote-background);padding:8px 11px;margin-bottom:8px;color:var(--vscode-descriptionForeground)}
-  </style>
+  ${controlStyles}
+</style>
 </head>
 <body>
   <h1>Profile comparison</h1>
@@ -540,7 +545,8 @@ export function showGoroutineInspector(
     .badge{display:inline-block;border-radius:10px;padding:2px 7px;font-size:11px}.normal{background:var(--vscode-badge-background)}.watch{background:var(--vscode-charts-yellow);color:var(--vscode-editor-background)}.suspicious{background:var(--vscode-testing-iconFailed);color:var(--vscode-editor-background)}
     .stack-row td{padding:0 12px 12px}.stack-row pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--vscode-textCodeBlock-background);padding:10px}.explanation{margin:8px 0;color:var(--vscode-descriptionForeground)}
     button.open-source{border:0;background:none;color:var(--vscode-textLink-foreground);cursor:pointer;padding:0}
-  </style>
+  ${controlStyles}
+</style>
 </head>
 <body>
   <h1>Goroutine Inspector</h1>

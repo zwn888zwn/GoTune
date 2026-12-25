@@ -1,3 +1,4 @@
+import { controlStyles } from './uiStyles';
 import * as vscode from 'vscode';
 import { BenchmarkMeasurement } from './benchmark';
 
@@ -28,6 +29,7 @@ body{font-family:var(--vscode-font-family);color:var(--vscode-foreground);paddin
 h1{font-size:20px}.summary{color:var(--vscode-descriptionForeground);margin-bottom:18px}
 table{width:100%;border-collapse:collapse}th,td{text-align:right;padding:8px;border-bottom:1px solid var(--vscode-panel-border)}
 th:first-child,td:first-child{text-align:left}
+${controlStyles}
 </style></head><body>
 <h1>${escapeHtml(scenarioName)} benchmark</h1>
   <div class="summary">${baseline ? 'Raw median difference from the first-run baseline; no statistical significance is inferred.' : 'Baseline medians captured. Repeat the same scenario after editing code to collect another sample set.'}

@@ -1,3 +1,4 @@
+import { controlStyles } from './uiStyles';
 import * as vscode from 'vscode';
 import { TraceSummary, TraceSummaryEntry } from './traceSummary';
 import { formatValue } from './webview';
@@ -28,7 +29,8 @@ export function showTraceSummaryPanel(
     .card h2{font-size:15px;margin:0 0 8px}.metric{font-size:20px;font-weight:600}.label,.source{color:var(--vscode-descriptionForeground);font-size:12px}.source{margin-top:8px}
     button{border:0;padding:6px 10px;margin-top:10px;color:var(--vscode-button-foreground);background:var(--vscode-button-background)}
     button.secondary{color:var(--vscode-button-secondaryForeground);background:var(--vscode-button-secondaryBackground)}
-  </style>
+  ${controlStyles}
+</style>
 </head>
 <body>
   <h1>Operation timing evidence</h1>
